@@ -1,24 +1,41 @@
 {
-  "name": "kokom",
-  "version": "1.0.0",
+  "name": "circleup",
+  "version": "0.1.0",
   "private": true,
-  "type": "module",
+  "packageManager": "npm@10.9.4",
+  "overrides": {
+    "expo": "52.0.49",
+    "expo-asset": "11.0.5",
+    "react-native": "0.76.9"
+  },
   "workspaces": [
-    "backend/api-gateway",
-    "backend/services/*",
-    "backend/packages/*"
+    "apps/*",
+    "packages/*"
   ],
   "scripts": {
-    "dev:gateway": "npm run dev --workspace=@kokom/api-gateway",
-    "build:packages": "npm run build --workspace=@kokom/shared-types && npm run build --workspace=@kokom/logger && npm run build --workspace=@kokom/validation && npm run build --workspace=@kokom/observability && npm run build --workspace=@kokom/redis && npm run build --workspace=@kokom/messaging",
-    "build": "npm run build:packages && npm run build --workspace=@kokom/api-gateway && npm run build --workspaces --if-present",
-    "typecheck": "npm run typecheck --workspaces --if-present",
-    "test": "npm run test --workspaces --if-present"
+    "dev:api": "npm --workspace=@circleup/api run dev",
+    "dev:web": "npm --workspace=@circleup/web run dev",
+    "dev:admin": "npm --workspace=@circleup/admin run dev",
+    "dev:mobile": "npm --workspace=@circleup/mobile run start",
+    "typecheck": "npm --workspaces --if-present run typecheck",
+    "lint": "npm --workspaces --if-present run lint",
+    "test": "npm --workspaces --if-present run test",
+    "build": "npm --workspaces --if-present run build",
+    "format:check": "node scripts/format-changes.mjs",
+    "format:write": "node scripts/format-changes.mjs --write",
+    "api:generate": "openapi-typescript openapi/circleup.json -o packages/api-client/src/schema.generated.ts",
+    "api:check": "npm run api:generate -- --check",
+    "db:migrate": "docker compose -f infra/docker-compose.yml exec -T postgres psql -U circleup -d circleup -f /circleup/database/migrate.psql",
+    "infra:up": "docker compose -f infra/docker-compose.yml up -d --wait && npm run db:migrate",
+    "infra:down": "docker compose -f infra/docker-compose.yml down"
   },
   "devDependencies": {
-    "@types/node": "^22.0.0",
-    "tsx": "^4.20.0",
-    "typescript": "^5.9.0",
-    "vitest": "^3.0.0"
+    "@eslint/js": "9.39.1",
+    "eslint": "9.39.1",
+    "expo": "52.0.49",
+    "openapi-typescript": "7.10.1",
+    "prettier": "3.6.2",
+    "typescript-eslint": "8.46.4",
+    "vitest": "2.1.9"
   }
 }

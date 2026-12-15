@@ -1,0 +1,24 @@
+\set ON_ERROR_STOP on
+
+BEGIN;
+SELECT pg_advisory_xact_lock(728561939);
+
+CREATE TABLE IF NOT EXISTS schema_migrations (
+  version TEXT PRIMARY KEY,
+  applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+SELECT NOT EXISTS (SELECT FROM schema_migrations WHERE version = '001') AS apply_001 \gset
+\if :apply_001
+  \ir migrations/001_initial_schema.sql
+  INSERT INTO schema_migrations (version) VALUES ('001');
+\endif
+
+SELECT NOT EXISTS (SELECT FROM schema_migrations WHERE version = '002') AS apply_002 \gset
+\if :apply_002
+  \ir migrations/002_domain_schema.sql
+  INSERT INTO schema_migrations (version) VALUES ('002');
+\endif
+
+\ir seeds/001_default_rules.sql
+COMMIT;
