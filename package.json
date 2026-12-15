@@ -1,0 +1,24 @@
+{
+  "name": "kokom",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "backend/api-gateway",
+    "backend/services/*",
+    "backend/packages/*"
+  ],
+  "scripts": {
+    "dev:gateway": "npm run dev --workspace=@kokom/api-gateway",
+    "build:packages": "npm run build --workspace=@kokom/shared-types && npm run build --workspace=@kokom/logger && npm run build --workspace=@kokom/validation && npm run build --workspace=@kokom/observability && npm run build --workspace=@kokom/redis && npm run build --workspace=@kokom/messaging",
+    "build": "npm run build:packages && npm run build --workspace=@kokom/api-gateway && npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0",
+    "vitest": "^3.0.0"
+  }
+}
