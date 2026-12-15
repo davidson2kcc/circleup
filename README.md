@@ -265,3 +265,4 @@ Check which Windows process holds the port:
 ```powershell
 Get-NetTCPConnection -LocalPort 5432,6379,5672,15672,3000 -ErrorAction SilentlyContinue | Format-Table LocalAddress,LocalPort,OwningProcess
 ```
+# kokom
