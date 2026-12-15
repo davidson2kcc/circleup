@@ -1,0 +1,41 @@
+name: Foundation
+
+on:
+  pull_request:
+    branches: [main, develop]
+  push:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify foundation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run api:check
+      - run: npm run format:check -- "$FORMAT_BASE"
+        env:
+          FORMAT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Export mobile bundles
+        working-directory: apps/mobile
+        run: npm exec -- expo export --platform all --max-workers 2
+      - run: docker compose -f infra/docker-compose.yml config -q
+      - name: Exercise database migrations
+        run: |
+          docker compose -f infra/docker-compose.yml up -d --wait postgres
+          npm run db:migrate
+          npm run db:migrate
