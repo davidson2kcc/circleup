@@ -1,0 +1,317 @@
+openapi: 3.0.3
+info:
+  title: Kokom API
+  version: 0.1.0
+  description: |
+    Shared API contract. This is the single source of truth for web and mobile clients.
+    Rules: change it in a pull request that all three members review. Each owner
+    adds their own endpoints (marked TODO) in Sprint 1, before writing the code.
+servers:
+  - url: http://localhost:3000
+paths:
+  /health:
+    get:
+      summary: Health check
+      responses:
+        '200':
+          description: API is running
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: ok }
+  /auth/signup:
+    post:
+      summary: Register (server checks age against the registration rule)
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SignupRequest' }
+      responses:
+        '201':
+          description: Account created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '422': { $ref: '#/components/responses/Error' }
+  /auth/login:
+    post:
+      summary: Log in
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200':
+          description: Logged in
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+  /auth/refresh:
+    post:
+      summary: Exchange a refresh token for a new access token
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken: { type: string }
+      responses:
+        '200':
+          description: New tokens
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+  /auth/me:
+    get:
+      summary: Current user
+      tags: [auth]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: The logged-in user
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+  /groups:
+    post:
+      summary: Create a group (size checked against rules)
+      tags: [groups]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+      responses:
+        '201':
+          description: Group created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Group' }
+    get:
+      summary: Groups of the current user
+      tags: [groups]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: List of groups
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Group' }
+  /groups/{groupId}/invites:
+    post:
+      summary: Create an invite link
+      tags: [groups]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: groupId, in: path, required: true, schema: { type: string } }
+      responses:
+        '201':
+          description: Invite created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token: { type: string }
+                  expiresAt: { type: string, format: date-time }
+  /invites/{token}/accept:
+    post:
+      summary: Join a group (server-side age and max-size check)
+      tags: [groups]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: token, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Joined
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Group' }
+        '422': { $ref: '#/components/responses/Error' }
+  /rules/effective:
+    get:
+      summary: Rules that apply to the current user (clients hide disabled features)
+      tags: [rules]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Map of rule key to value
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                example: { 'group.maxSize': 20, 'feature.calls': true }
+  /groups/{groupId}/expenses:
+    post:
+      summary: Add an expense (amounts are integer cents)
+      tags: [expenses]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: groupId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateExpense' }
+      responses:
+        '201':
+          description: Expense created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Expense' }
+    get:
+      summary: List expenses
+      tags: [expenses]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: groupId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Expenses
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Expense' }
+  /groups/{groupId}/balances:
+    get:
+      summary: Net balance per member; all balances sum to zero
+      tags: [expenses]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: groupId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Balances
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    userId: { type: string }
+                    balanceCents: { type: integer }
+  # TODO (Member 1): logout, OTP, password reset, group leave/remove/transfer, admin and report endpoints
+  # TODO (Member 2): /groups/{groupId}/location/*, /groups/{groupId}/calls/*
+  # TODO (Member 3): settlements, media upload/download, events and RSVP
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  responses:
+    Error:
+      description: Error (always this shape)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+  schemas:
+    ApiError:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, requestId]
+          properties:
+            code:
+              type: string
+              enum:
+                [
+                  VALIDATION_FAILED,
+                  UNAUTHORIZED,
+                  FORBIDDEN,
+                  NOT_FOUND,
+                  CONFLICT,
+                  RULE_VIOLATION,
+                  FEATURE_DISABLED,
+                  RATE_LIMITED,
+                  INTERNAL,
+                ]
+            message: { type: string }
+            details: { type: object, additionalProperties: true }
+            requestId: { type: string }
+    SignupRequest:
+      type: object
+      required: [name, email, password, dateOfBirth]
+      properties:
+        name: { type: string }
+        email: { type: string, format: email }
+        password: { type: string, minLength: 8 }
+        dateOfBirth: { type: string, format: date }
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string }
+    AuthResponse:
+      type: object
+      properties:
+        accessToken: { type: string }
+        refreshToken: { type: string }
+        user: { $ref: '#/components/schemas/User' }
+    User:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        email: { type: string }
+        role: { type: string, enum: [USER, ADMIN] }
+    Group:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        ownerId: { type: string }
+        memberCount: { type: integer }
+    CreateExpense:
+      type: object
+      required: [description, totalCents, paidById, splitMode, splits]
+      properties:
+        description: { type: string }
+        totalCents: { type: integer, minimum: 1 }
+        paidById: { type: string }
+        splitMode: { type: string, enum: [EQUAL, AMOUNT, PERCENTAGE] }
+        splits:
+          type: array
+          items:
+            type: object
+            required: [userId]
+            properties:
+              userId: { type: string }
+              amountCents: { type: integer }
+              percentage: { type: number }
+    Expense:
+      type: object
+      properties:
+        id: { type: string }
+        description: { type: string }
+        totalCents: { type: integer }
+        paidById: { type: string }
+        splitMode: { type: string }
+        shares:
+          type: array
+          items:
+            type: object
+            properties:
+              userId: { type: string }
+              shareCents: { type: integer }
