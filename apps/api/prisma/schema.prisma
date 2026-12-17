@@ -1,0 +1,363 @@
+// Kokom database schema (shared foundation, v0).
+// Rules: money is ALWAYS integer cents. Changes go through a pull request
+// reviewed by all three members, because every module depends on this file.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum MemberRole {
+  MEMBER
+  OWNER
+}
+
+enum RuleScope {
+  GLOBAL
+  REGION
+  ORGANIZATION
+}
+
+enum SplitMode {
+  EQUAL
+  AMOUNT
+  PERCENTAGE
+}
+
+enum RsvpStatus {
+  YES
+  NO
+  MAYBE
+}
+
+enum CallStatus {
+  RINGING
+  ACTIVE
+  ENDED
+}
+
+enum ReportTarget {
+  USER
+  GROUP
+  MEDIA
+}
+
+enum ReportStatus {
+  OPEN
+  REVIEWING
+  RESOLVED
+  DISMISSED
+}
+
+// ---------- Member 1: auth, groups, rules, notifications ----------
+
+model User {
+  id           String     @id @default(uuid())
+  email        String     @unique
+  phone        String?    @unique
+  passwordHash String
+  name         String
+  dateOfBirth  DateTime   @db.Date
+  region       String?
+  organization String?
+  role         UserRole   @default(USER)
+  status       UserStatus @default(ACTIVE)
+  verifiedAt   DateTime?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  refreshTokens RefreshToken[]
+  ownedGroups   Group[]          @relation("GroupOwner")
+  memberships   Membership[]
+  invitesMade   Invite[]
+  expensesPaid  Expense[]
+  splits        ExpenseSplit[]
+  settlementsOut Settlement[]    @relation("SettlementFrom")
+  settlementsIn  Settlement[]    @relation("SettlementTo")
+  media         Media[]
+  eventsCreated Event[]
+  rsvps         Rsvp[]
+  callsStarted  Call[]
+  locationShares LocationShare[]
+  pins          Pin[]
+  reportsMade   Report[]         @relation("Reporter")
+  reportsHandled Report[]        @relation("ReportResolver")
+  auditLogs     AuditLog[]
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+model Group {
+  id        String   @id @default(uuid())
+  name      String
+  ownerId   String
+  createdAt DateTime @default(now())
+  owner     User     @relation("GroupOwner", fields: [ownerId], references: [id])
+
+  memberships  Membership[]
+  invites      Invite[]
+  expenses     Expense[]
+  settlements  Settlement[]
+  media        Media[]
+  events       Event[]
+  calls        Call[]
+  locationShares LocationShare[]
+  pins         Pin[]
+
+  @@map("groups")
+}
+
+model Membership {
+  id       String     @id @default(uuid())
+  groupId  String
+  userId   String
+  role     MemberRole @default(MEMBER)
+  joinedAt DateTime   @default(now())
+  group    Group      @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user     User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, userId])
+  @@map("memberships")
+}
+
+model Invite {
+  id          String    @id @default(uuid())
+  groupId     String
+  token       String    @unique
+  createdById String
+  email       String?
+  phone       String?
+  expiresAt   DateTime
+  maxUses     Int?
+  useCount    Int       @default(0)
+  createdAt   DateTime  @default(now())
+  group       Group     @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  createdBy   User      @relation(fields: [createdById], references: [id])
+
+  @@map("invites")
+}
+
+/// Dynamic rules, e.g. key "group.maxSize", value 20. A more specific scope
+/// (ORGANIZATION > REGION > GLOBAL) overrides a general one.
+model Rule {
+  id         String    @id @default(uuid())
+  key        String
+  value      Json
+  scope      RuleScope @default(GLOBAL)
+  scopeValue String    @default("") // region code or organization id; empty for GLOBAL
+  updatedAt  DateTime  @updatedAt
+
+  @@unique([key, scope, scopeValue])
+  @@map("rules")
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  actorId   String?
+  action    String // e.g. rule.update, user.suspend
+  entity    String
+  entityId  String?
+  details   Json?
+  createdAt DateTime @default(now())
+  actor     User?    @relation(fields: [actorId], references: [id])
+
+  @@index([entity, entityId])
+  @@map("audit_logs")
+}
+
+model Report {
+  id           String       @id @default(uuid())
+  reporterId   String
+  targetType   ReportTarget
+  targetId     String
+  reason       String
+  status       ReportStatus @default(OPEN)
+  resolvedById String?
+  createdAt    DateTime     @default(now())
+  reporter     User         @relation("Reporter", fields: [reporterId], references: [id])
+  resolvedBy   User?        @relation("ReportResolver", fields: [resolvedById], references: [id])
+
+  @@map("reports")
+}
+
+// ---------- Member 2: location, calls ----------
+// Coordinates are plain lat/lng for now. PostGIS columns can be added later
+// with a raw SQL migration (see docs/adr/0001).
+
+model LocationShare {
+  id        String    @id @default(uuid())
+  groupId   String
+  userId    String
+  startedAt DateTime  @default(now())
+  expiresAt DateTime
+  stoppedAt DateTime?
+  lastLat   Float?
+  lastLng   Float?
+  lastAt    DateTime?
+  group     Group     @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([groupId, expiresAt])
+  @@map("location_shares")
+}
+
+model Pin {
+  id          String   @id @default(uuid())
+  groupId     String
+  createdById String
+  lat         Float
+  lng         Float
+  note        String?
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+  group       Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  createdBy   User     @relation(fields: [createdById], references: [id])
+
+  @@map("pins")
+}
+
+model Call {
+  id          String     @id @default(uuid())
+  groupId     String
+  initiatorId String
+  eventId     String?
+  roomName    String     @unique
+  status      CallStatus @default(RINGING)
+  startedAt   DateTime   @default(now())
+  endedAt     DateTime?
+  group       Group      @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  initiator   User       @relation(fields: [initiatorId], references: [id])
+  event       Event?     @relation(fields: [eventId], references: [id])
+
+  @@map("calls")
+}
+
+// ---------- Member 3: expenses, media, events ----------
+
+model Expense {
+  id          String         @id @default(uuid())
+  groupId     String
+  paidById    String
+  description String
+  totalCents  Int // integer cents, never floats
+  splitMode   SplitMode
+  createdAt   DateTime       @default(now())
+  deletedAt   DateTime?
+  group       Group          @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  paidBy      User           @relation(fields: [paidById], references: [id])
+  splits      ExpenseSplit[]
+  revisions   ExpenseRevision[]
+
+  @@index([groupId])
+  @@map("expenses")
+}
+
+model ExpenseSplit {
+  id         String  @id @default(uuid())
+  expenseId  String
+  userId     String
+  shareCents Int // what this user owes; shares of one expense sum to totalCents
+  expense    Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  user       User    @relation(fields: [userId], references: [id])
+
+  @@unique([expenseId, userId])
+  @@map("expense_splits")
+}
+
+model ExpenseRevision {
+  id        String   @id @default(uuid())
+  expenseId String
+  snapshot  Json
+  createdAt DateTime @default(now())
+  expense   Expense  @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+
+  @@map("expense_revisions")
+}
+
+model Settlement {
+  id          String   @id @default(uuid())
+  groupId     String
+  fromUserId  String
+  toUserId    String
+  amountCents Int
+  createdAt   DateTime @default(now())
+  group       Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  from        User     @relation("SettlementFrom", fields: [fromUserId], references: [id])
+  to          User     @relation("SettlementTo", fields: [toUserId], references: [id])
+
+  @@map("settlements")
+}
+
+model Media {
+  id           String    @id @default(uuid())
+  groupId      String
+  uploaderId   String
+  objectKey    String    @unique
+  thumbnailKey String?
+  mimeType     String
+  sizeBytes    Int
+  createdAt    DateTime  @default(now())
+  deletedAt    DateTime?
+  group        Group     @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  uploader     User      @relation(fields: [uploaderId], references: [id])
+
+  @@index([groupId])
+  @@map("media")
+}
+
+model Event {
+  id          String    @id @default(uuid())
+  groupId     String
+  createdById String
+  title       String
+  description String?
+  place       String?
+  startsAt    DateTime
+  canceledAt  DateTime?
+  createdAt   DateTime  @default(now())
+  group       Group     @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  createdBy   User      @relation(fields: [createdById], references: [id])
+  rsvps       Rsvp[]
+  calls       Call[]
+
+  @@map("events")
+}
+
+model Rsvp {
+  id      String     @id @default(uuid())
+  eventId String
+  userId  String
+  status  RsvpStatus
+  event   Event      @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user    User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, userId])
+  @@map("rsvps")
+}

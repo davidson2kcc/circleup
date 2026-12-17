@@ -1,0 +1,11 @@
+# Replace with real GitHub usernames, then enable "Require review from Code Owners"
+# in branch protection.
+# /apps/api/src/auth/          @m1-username
+# /apps/api/src/groups/        @m1-username
+# /apps/api/src/rules/         @m1-username
+# /apps/api/src/notifications/ @m1-username
+# /apps/api/src/location/      @m2-username
+# /apps/api/src/calls/         @m2-username
+# /apps/api/src/expenses/      @m3-username
+# /apps/api/src/media/         @m3-username
+# /apps/api/src/events/        @m3-username
